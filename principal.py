@@ -2,7 +2,7 @@ import os
 from urllib.parse import urlparse
 
 from imagem import Imagem
-from download import Download
+from download import Download, DownloadError
 from filtros import (
     FiltroEscalaCinza,
     FiltroPretoBranco,
@@ -89,9 +89,9 @@ class Principal:
         if self._eh_url(entrada):
             try:
                 print("Baixando imagem...")
-                caminho = self.download.baixar(entrada)
+                caminho = str(self.download.baixar(entrada))
                 print(f"Imagem baixada e salva em: {caminho}")
-            except (OSError, ValueError) as e:   # requests.RequestException herda de OSError
+            except (DownloadError, OSError, ValueError) as e:
                 print(f"Não foi possível baixar a imagem: {e}")
                 return
         else:
@@ -105,11 +105,10 @@ class Principal:
     def _carregar(self, caminho):
         """Valida extensão e conteúdo e define a imagem atual."""
         if not caminho.lower().endswith(EXTENSOES_VALIDAS):
-            print("Formato não suportado. Use arquivos .jpg ou .png.")
+            print("Formato não suportado. Use arquivos .jpg, .jpeg ou .png.")
             return
         try:
             candidata = Imagem(caminho)
-            candidata.abrir()                    # garante que é uma imagem válida
         except (OSError, ValueError) as e:
             print(f"O arquivo não é uma imagem válida: {e}")
             return
@@ -117,6 +116,20 @@ class Principal:
         print(f"Imagem selecionada: {caminho}")
 
     # -------------------------------------------------------------- opção 2
+    def _gerar_caminho_saida(self, sufixo):
+        """Monta um nome de arquivo único no diretório atual para a imagem filtrada."""
+        assert self.imagem is not None
+        nome_base = os.path.splitext(self.imagem.nome)[0]
+        extensao = self.imagem.extensao
+        caminho_saida = f"{nome_base}_{sufixo}{extensao}"
+
+        contador = 1
+        while os.path.exists(caminho_saida):
+            caminho_saida = f"{nome_base}_{sufixo}_{contador}{extensao}"
+            contador += 1
+
+        return caminho_saida
+
     def escolher_filtro(self):
         if self.imagem is None:
             print("Nenhuma imagem selecionada. Use a opção 1 primeiro.")
@@ -141,9 +154,9 @@ class Principal:
 
         filtro = self.filtros[escolha - 1]
         try:
-            original = self.imagem.abrir()
-            resultado = filtro.aplicar(original)
-            caminho_saida = self.imagem.salvar(resultado, filtro.nome)
+            resultado = filtro.aplicar(self.imagem)
+            caminho_saida = self._gerar_caminho_saida(filtro.sufixo)
+            caminho_saida = self.imagem.salvar(resultado, caminho_saida)
         except (OSError, ValueError) as e:
             print(f"Erro ao aplicar o filtro: {e}")
             return
